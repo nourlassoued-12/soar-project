@@ -6,3 +6,4 @@
 secrets/
 **/data/
 **/volumes/
+deploy/wazuh/.wazuh-docker-src/
