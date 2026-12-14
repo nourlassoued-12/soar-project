@@ -1,0 +1,8 @@
+
+# Secrets et donnees sensibles
+.env
+*.key
+*.pem
+secrets/
+**/data/
+**/volumes/
