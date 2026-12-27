@@ -29,12 +29,16 @@ services:
       - elasticsearch
       - --es-hostnames
       - elasticsearch
+      - --config-file
+      - /etc/thehive/cortex.conf
     environment:
       - JVM_OPTS=-Xms512m -Xmx1g
+      - CORTEX_API_KEY=${CORTEX_API_KEY}
     ports:
       - "9000:9000"
     volumes:
       - thehive_data:/etc/thehive
+      - ./thehive/cortex.conf:/etc/thehive/cortex.conf:ro
 
   cortex:
     image: thehiveproject/cortex:3.1.8-1
