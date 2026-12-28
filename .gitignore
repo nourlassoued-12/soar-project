@@ -7,3 +7,4 @@ secrets/
 **/data/
 **/volumes/
 deploy/wazuh/.wazuh-docker-src/
+deploy/shuffle/.shuffle-src/
