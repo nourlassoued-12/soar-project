@@ -1,0 +1,571 @@
+{
+  "name": "WF2-Commande-Unix-Suspecte",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "wazuh-wf2",
+        "options": {}
+      },
+      "id": "0b41797e-988e-4b68-b18b-9f02bace2762",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        208
+      ],
+      "webhookId": "67a29071-ae04-4ebd-8979-75482e48db66"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $input.first().json.body || {};\nconst commande = b.data?.command || b.full_log || '';\nconst ip = (commande.match(/\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b/) || [''])[0];\nreturn [{ json: { commande, ip, niveau: Number(b.rule?.level || 0), hote: b.agent?.name || 'inconnu' } }];"
+      },
+      "id": "829d5a34-3460-47a1-a696-a01d41cfe767",
+      "name": "Extraire",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c",
+              "leftValue": "={{ $json.ip !== '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "dd209d01-3a45-4b90-84fb-da3745ab3776",
+      "name": "IP_presente",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:9001/api/analyzer/f7b6e9748a5ca9d738b3f9da33c601ca/run",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ data: $json.ip, dataType: 'ip', tlp: 2 }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "f9a89f52-3283-4004-b212-44777f239b4a",
+      "name": "Lancer_analyse",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        656,
+        96
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rL7eeKDqJ30VxIZ2",
+          "name": "Cortex"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "notes": "Identifiant a choisir : Cortex"
+    },
+    {
+      "parameters": {
+        "amount": 15
+      },
+      "id": "f190c844-93e8-434d-aa21-677a930e4802",
+      "name": "Attendre",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        96
+      ],
+      "webhookId": "c3ee426a-153e-4ab9-9524-60c4802fbaa4"
+    },
+    {
+      "parameters": {
+        "url": "=http://host.docker.internal:9001/api/job/{{ $('Lancer_analyse').first().json.id }}/report",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "bf00fdd7-8abc-4c42-bedc-0ca6da4d7d63",
+      "name": "Lire_rapport",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1104,
+        96
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rL7eeKDqJ30VxIZ2",
+          "name": "Cortex"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "notes": "Identifiant a choisir : Cortex"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c",
+              "leftValue": "={{ ['Success','Failure'].includes($json.status) || $runIndex >= 11 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "89e4c999-3a38-4006-b6b4-bfa3d2e9ea17",
+      "name": "Termine_ou_timeout",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1328,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const a = $('Extraire').first().json;\nconst j = $input.first().json;\nconst analyse_ok = j.status === 'Success';\nconst malicious = analyse_ok ? (j.report?.full?.attributes?.last_analysis_stats?.malicious ?? 0) : null;\nconst severity = (a.niveau >= 12 || malicious >= 3) ? 3 : 2;\nreturn [{ json: { ...a, analyse_ok, malicious, severity } }];"
+      },
+      "id": "14a05050-6e3b-4561-b0d0-b60a633008dd",
+      "name": "Synthese",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1536,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:9000/api/v1/case",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: 'Commande Unix suspecte sur ' + $json.hote, description: 'Commande : ' + $json.commande + '\\nIP : ' + ($json.ip || 'aucune') + '\\nAnalyse VirusTotal : ' + ($json.analyse_ok ? $json.malicious + ' detection(s)' : 'INDISPONIBLE') + '\\nMITRE ATT&CK : TA0002, T1059.004 (Unix Shell)', severity: $json.severity, tlp: 2, pap: 2, tags: ['wazuh', 'unix-shell', 'T1059.004'] }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "6d49fe39-da6d-4e38-a0d9-f033e92baba1",
+      "name": "Creer_case",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        208
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "5mQk9GGzfF9Tbvfa",
+          "name": "TheHive"
+        }
+      },
+      "notes": "Identifiant a choisir : TheHive"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c",
+                    "leftValue": "={{ $('Synthese').first().json.ip !== '' }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "observable"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c",
+                    "leftValue": "={{ $('Synthese').first().json.severity === 3 || $('Synthese').first().json.niveau >= 10 }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "urgence"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c",
+                    "leftValue": "={{ $('Synthese').first().json.analyse_ok === false }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "analyse_manuelle"
+            }
+          ]
+        },
+        "options": {
+          "allMatchingOutputs": true
+        }
+      },
+      "id": "3eb6149f-5e0f-4e70-b6ed-5029acca68a0",
+      "name": "Multi_choix",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1984,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://host.docker.internal:9000/api/v1/case/{{ $('Creer_case').first().json._id }}/observable",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ dataType: 'ip', data: $('Synthese').first().json.ip, ioc: $('Synthese').first().json.malicious >= 3, sighted: true, tlp: 2, message: 'IP extraite de la commande' }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "601b1f92-8f64-4658-9064-4d755b1c311c",
+      "name": "Ajouter_observable",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2224,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "5mQk9GGzfF9Tbvfa",
+          "name": "TheHive"
+        }
+      },
+      "notes": "Identifiant a choisir : TheHive"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://host.docker.internal:9000/api/v1/case/{{ $('Creer_case').first().json._id }}/task",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: 'Isoler l hote et verifier les processus' }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "1f6f37a8-10df-4dab-90f5-1111ab2b1ef1",
+      "name": "Tache_isolement",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2224,
+        208
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "5mQk9GGzfF9Tbvfa",
+          "name": "TheHive"
+        }
+      },
+      "notes": "Identifiant a choisir : TheHive"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://host.docker.internal:9000/api/v1/case/{{ $('Creer_case').first().json._id }}/task",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: 'Enrichissement indisponible : analyser manuellement' }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "18c6f473-1865-4a19-bb41-2d1d82962f4d",
+      "name": "Tache_analyse_manuelle",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2224,
+        400
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "5mQk9GGzfF9Tbvfa",
+          "name": "TheHive"
+        }
+      },
+      "notes": "Identifiant a choisir : TheHive"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extraire",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraire": {
+      "main": [
+        [
+          {
+            "node": "IP_presente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IP_presente": {
+      "main": [
+        [
+          {
+            "node": "Lancer_analyse",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Synthese",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lancer_analyse": {
+      "main": [
+        [
+          {
+            "node": "Attendre",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Synthese",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attendre": {
+      "main": [
+        [
+          {
+            "node": "Lire_rapport",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire_rapport": {
+      "main": [
+        [
+          {
+            "node": "Termine_ou_timeout",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Synthese",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Termine_ou_timeout": {
+      "main": [
+        [
+          {
+            "node": "Synthese",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Attendre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Synthese": {
+      "main": [
+        [
+          {
+            "node": "Creer_case",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Creer_case": {
+      "main": [
+        [
+          {
+            "node": "Multi_choix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Multi_choix": {
+      "main": [
+        [
+          {
+            "node": "Ajouter_observable",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tache_isolement",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tache_analyse_manuelle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
