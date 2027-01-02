@@ -19,7 +19,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const b = $input.first().json.body || {};\nconst commande = b.data?.command || b.full_log || '';\nconst ip = (commande.match(/\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b/) || [''])[0];\nreturn [{ json: { commande, ip, niveau: Number(b.rule?.level || 0), hote: b.agent?.name || 'inconnu' } }];"
+        "jsCode": "const b = $input.first().json.body || {};\nconst a = b.all_fields || b;\nconst commande = a.data?.command || (a.full_log || '').replace(/^.*?cmdlog\\[\\d+\\]: /, '');\nconst ip = (commande.match(/\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b/) || [''])[0];\nreturn [{ json: { commande, ip, niveau: Number(a.rule?.level || 0), hote: a.agent?.name || 'inconnu' } }];"
       },
       "id": "829d5a34-3460-47a1-a696-a01d41cfe767",
       "name": "Extraire",
