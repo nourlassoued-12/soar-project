@@ -1,10 +1,10 @@
-execution: 53dd8959-49a3-43e2-92f7-8a4fadf47c82 FINISHED
+execution: e26e67e1-b62e-4630-853b-cd6310438365 FINISHED
 Reception_alerte SUCCESS 
 Extraire_IP SUCCESS 185.220.101.1
 Analyse_OTX SUCCESS 
 Analyse_VT SUCCESS 
-Rapport_VT SUCCESS 
 Rapport_OTX SUCCESS 
+Rapport_VT SUCCESS 
 Fusion_Resultats SUCCESS {
     "ip": "185.220.101.1",
     "otx_status": "Success",
@@ -34,4 +34,5 @@ Fusion_Resultats SUCCESS {
 }
 IP_Suspecte SUCCESS IP malveillante : 185.220.101.1
 IP_Saine SKIPPED 
-Creer_Case SUCCESS http 201, case #2 : Brute force SSH depuis 185.220.101.1
+Creer_Case SUCCESS http 201, case #3 : Brute force SSH depuis 185.220.101.1
+Ajouter_Observable SUCCESS 
